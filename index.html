@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>NSILULU BUSINESS PRO - Admin</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+body {
+    margin:0;
+    font-family:'Segoe UI', Arial, sans-serif;
+    background:#0f172a;
+    color:white;
+}
+.container{
+    max-width:1200px;
+    margin:auto;
+    padding:20px;
+}
+.card{
+    background:#1e293b;
+    padding:20px;
+    margin-bottom:20px;
+    border-radius:10px;
+}
+h3{
+    margin-bottom:15px;
+    color:#fbbf24;
+}
+input, select, button{
+    padding:8px 12px;
+    margin-right:5px;
+    border:none;
+    border-radius:5px;
+}
+button{
+    background:#f59e0b;
+    color:white;
+    cursor:pointer;
+}
+table{
+    width:100%;
+    border-collapse:collapse;
+    margin-top:15px;
+}
+th, td{
+    padding:10px;
+    border:1px solid #334155;
+    text-align:center;
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+<!-- ===== GESTION UTILISATEURS ===== -->
+<div class="card">
+<h3>Gestion Utilisateurs / Clients</h3>
+<form id="userForm">
+    <input type="text" id="userName" placeholder="Nom utilisateur" required>
+    <input type="email" id="userEmail" placeholder="Email" required>
+    <select id="userRole">
+        <option value="user">Utilisateur</option>
+        <option value="admin">Administrateur</option>
+    </select>
+    <button type="submit">Ajouter Utilisateur</button>
+</form>
+<table>
+<thead>
+<tr><th>Nom</th><th>Email</th><th>Rôle</th><th>Actions</th></tr>
+</thead>
+<tbody id="userTable"></tbody>
+</table>
+</div>
+
+<!-- ===== HISTORIQUE VENTES ===== -->
+<div class="card">
+<h3>Historique des ventes</h3>
+<div style="margin-bottom:10px;">
+<select id="filterUser"><option value="">Tous les utilisateurs</option></select>
+<select id="filterNetwork">
+    <option value="">Tous les réseaux</option>
+    <option>Airtel</option>
+    <option>Vodacom</option>
+    <option>Orange</option>
+    <option>Africell</option>
+</select>
+<input type="date" id="filterStart">
+<input type="date" id="filterEnd">
+<button onclick="renderSales()">Filtrer</button>
+</div>
+<table>
+<thead>
+<tr>
+<th>Utilisateur</th><th>Réseau</th><th>Vendu</th><th>Stock</th><th>Prix Total</th><th>Prix/unité</th><th>Dépenses</th><th>Bénéfice</th><th>Date</th>
+</tr>
+</thead>
+<tbody id="salesHistory"></tbody>
+</table>
+</div>
+
+<!-- ===== GRAPHIQUES ===== -->
+<div class="card">
+<h3>Graphiques des ventes</h3>
+<canvas id="barChart" style="height:300px;"></canvas>
+<canvas id="pieChart" style="height:300px; margin-top:20px;"></canvas>
+</div>
+
+</div>
+
+<script>
+// ===== VARIABLES =====
+let users = JSON.parse(localStorage.getItem("users")) || [];
+let sales = JSON.parse(localStorage.getItem("sales")) || [];
+
+// ===== RENDER UTILISATEURS =====
+function renderUsers(){
+    let html="", userOptions='<option value="">Tous les utilisateurs</option>';
+    users.forEach((u,i)=>{
+        html += `<tr>
+            <td>${u.name}</td><td>${u.email}</td><td>${u.role}</td>
+            <td>
+                <button onclick="editUser(${i})">✏️</button>
+                <button onclick="deleteUser(${i})">❌</button>
+            </td>
+        </tr>`;
+        userOptions += `<option value="${u.name}">${u.name}</option>`;
+    });
+    document.getElementById("userTable").innerHTML=html;
+    document.getElementById("filterUser").innerHTML=userOptions;
+}
+
+// ===== AJOUT UTILISATEUR =====
+document.getElementById("userForm").addEventListener("submit", e=>{
+    e.preventDefault();
+    const name=document.getElementById("userName").value.trim();
+    const email=document.getElementById("userEmail").value.trim();
+    const role=document.getElementById("userRole").value;
+    if(name && email){
+        users.push({name,email,role});
+        localStorage.setItem("users",JSON.stringify(users));
+        document.getElementById("userForm").reset();
+        renderUsers();
+    }
+});
+
+// ===== EDIT / DELETE =====
+function deleteUser(i){ if(confirm("Supprimer cet utilisateur ?")){ users.splice(i,1); localStorage.setItem("users",JSON.stringify(users)); renderUsers(); }}
+function editUser(i){
+    const u=users[i];
+    const newName=prompt("Nom:",u.name);
+    const newEmail=prompt("Email:",u.email);
+    const newRole=prompt("Rôle (admin/user):",u.role);
+    if(newName && newEmail && (newRole==="admin"||newRole==="user")){
+        users[i]={name:newName,email:newEmail,role:newRole};
+        localStorage.setItem("users",JSON.stringify(users));
+        renderUsers();
+    }
+}
+
+// ===== RENDER VENTES =====
+function renderSales(){
+    let filterUser=document.getElementById("filterUser").value;
+    let filterNetwork=document.getElementById("filterNetwork").value;
+    let filterStart=document.getElementById("filterStart").value;
+    let filterEnd=document.getElementById("filterEnd").value;
+
+    let filtered = sales.filter(s=>{
+        let pass=true;
+        if(filterUser) pass=pass && s.user===filterUser;
+        if(filterNetwork) pass=pass && s.network===filterNetwork;
+        if(filterStart) pass=pass && s.date>=filterStart;
+        if(filterEnd) pass=pass && s.date<=filterEnd+"T23:59:59";
+        return pass;
+    });
+
+    let html="", networks={};
+    filtered.forEach(s=>{
+        html += `<tr>
+            <td>${s.user}</td><td>${s.network}</td><td>${s.sold}</td><td>${s.stock}</td>
+            <td>${s.totalPrice}</td><td>${s.unitPrice}</td><td>${s.cost}</td><td>${s.profit}</td>
+            <td>${new Date(s.date).toLocaleString()}</td>
+        </tr>`;
+        networks[s.network]=(networks[s.network]||0)+s.totalPrice;
+    });
+    document.getElementById("salesHistory").innerHTML=html;
+    updateCharts(networks);
+}
+
+// ===== GRAPHIQUES =====
+let barChart=new Chart(document.getElementById("barChart"),{
+    type:'bar', data:{labels:[], datasets:[{label:"Ventes $", data:[], backgroundColor:"#f59e0b"}]}, options:{responsive:true, maintainAspectRatio:false}
+});
+let pieChart=new Chart(document.getElementById("pieChart"),{
+    type:'pie', data:{labels:[], datasets:[{data:[], backgroundColor:[]} ]}, options:{responsive:true, maintainAspectRatio:false}
+});
+function updateCharts(networks){
+    let labels=Object.keys(networks), data=Object.values(networks);
+    let colors=labels.map(l=>"#"+Math.floor(Math.random()*16777215).toString(16));
+    barChart.data.labels=labels; barChart.data.datasets[0].data=data; barChart.update();
+    pieChart.data.labels=labels; pieChart.data.datasets[0].data=data; pieChart.data.datasets[0].backgroundColor=colors; pieChart.update();
+}
+
+// ===== INITIAL =====
+renderUsers();
+renderSales();
+</script>
+</body>
+</html>
